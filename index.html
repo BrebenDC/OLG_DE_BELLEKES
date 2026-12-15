@@ -111,10 +111,12 @@ svg{display:block}
 label.f{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
 .inp{width:100%;background:var(--surface2);border:1px solid transparent;border-radius:12px;padding:12px 14px;font-size:15px}
 .inp:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+textarea.inp{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .kv{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0}
 .kv span:first-child{color:var(--mute)}
 .msg{min-height:20px;font-size:13px;color:var(--down)}
+.msg.ok{color:var(--up)}
 .stat-strip{background:var(--surface2);border-radius:12px;padding:9px 12px;min-height:40px;font-size:13px;margin-bottom:8px}
 .bars{position:relative;height:180px;margin:0 -4px}
 .bars svg{width:100%;height:100%;overflow:visible}
@@ -328,6 +330,21 @@ table.t td{padding:9px 0;text-align:right;border-top:1px solid var(--line);font-
       <section class="page" id="p-meer">
         <div class="stack">
           <article class="card">
+            <h2 class="h2">Importeren (CSV / Xcode)</h2>
+            <div class="fields">
+              <label class="f">
+                <span>Plak CSV-regels (bijv. <code>2026-12-09;100;-20,5</code> of <code>2026-12-09;100</code>)</span>
+                <textarea class="inp" id="csvInput" rows="6" placeholder="2026-12-09;100;-20,5&#10;2026-12-10;150"></textarea>
+              </label>
+              <div class="two">
+                <button class="btn primary" id="importCsvBtn">Importeer naar Supabase</button>
+                <button class="btn ghost" id="clearCsvBtn">Leegmaken</button>
+              </div>
+              <div class="msg" id="importMsg"></div>
+            </div>
+          </article>
+
+          <article class="card">
             <h2 class="h2">Doel & Accounts</h2>
             <div class="fields">
               <label class="f">Auto / Titel<input class="inp" id="setCar" value="BMW 320D"></label>
@@ -498,10 +515,94 @@ async function upsertDay(payload) {
   await loadAllData();
 }
 
+async function upsertDaysBatch(rows) {
+  const { error } = await sb.from('trading_days').upsert(rows, { onConflict: 'entry_date' });
+  if (error) throw error;
+  await loadAllData();
+}
+
 async function deleteDay(dateIso) {
   const { error } = await sb.from('trading_days').delete().eq('entry_date', dateIso);
   if (error) throw error;
   await loadAllData();
+}
+
+// === CSV PARSER ===
+function parseNum(raw) {
+  if (raw === undefined || raw === null) return NaN;
+  const cleaned = String(raw).trim().replace(/\s+/g, '').replace('€', '').replace(',', '.');
+  if (!cleaned) return NaN;
+  return Number(cleaned);
+}
+
+function normalizeDate(raw) {
+  const s = String(raw || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const nl = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (nl) {
+    return `${nl[3]}-${nl[2].padStart(2, '0')}-${nl[1].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+function parseCsvText(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const rows = [];
+  const errors = [];
+
+  lines.forEach((line, idx) => {
+    const lower = line.toLowerCase();
+    if (idx === 0 && (lower.includes('date') || lower.includes('datum'))) return;
+
+    // Gebruik puntkomma indien aanwezig, anders komma
+    const sep = line.includes(';') ? ';' : ',';
+    const parts = line.split(sep).map(p => p.trim());
+
+    if (parts.length < 2) {
+      errors.push(`Regel ${idx + 1}: te weinig kolommen ("${line}")`);
+      return;
+    }
+
+    const isoDate = normalizeDate(parts[0]);
+    if (!isoDate) {
+      errors.push(`Regel ${idx + 1}: ongeldige datum ("${parts[0]}")`);
+      return;
+    }
+
+    const a1 = parseNum(parts[1]);
+    if (Number.isNaN(a1)) {
+      errors.push(`Regel ${idx + 1}: ongeldig bedrag 1 ("${parts[1]}")`);
+      return;
+    }
+
+    let a2 = 0;
+    let note = null;
+
+    if (parts.length === 2) {
+      a2 = 0;
+    } else if (parts.length === 3) {
+      const maybeA2 = parseNum(parts[2]);
+      if (!Number.isNaN(maybeA2)) {
+        a2 = maybeA2;
+      } else {
+        a2 = 0;
+        note = parts[2] || null;
+      }
+    } else {
+      a2 = parseNum(parts[2]);
+      if (Number.isNaN(a2)) a2 = 0;
+      note = parts.slice(3).join(sep).trim() || null;
+    }
+
+    rows.push({
+      entry_date: isoDate,
+      account_1: a1,
+      account_2: a2,
+      note
+    });
+  });
+
+  return { rows, errors };
 }
 
 function applySettingsUI() {
@@ -836,6 +937,46 @@ document.getElementById('delDayBtn').addEventListener('click', async () => {
   await deleteDay(iso);
   closeSheet();
   toast('Verwijderd');
+});
+
+// === CSV IMPORT ACTIES ===
+document.getElementById('importCsvBtn').addEventListener('click', async () => {
+  const raw = document.getElementById('csvInput').value;
+  const msgEl = document.getElementById('importMsg');
+  const btn = document.getElementById('importCsvBtn');
+
+  if (!raw.trim()) {
+    msgEl.className = 'msg';
+    msgEl.textContent = 'Plak eerst één of meer CSV-regels.';
+    return;
+  }
+
+  const { rows, errors } = parseCsvText(raw);
+  if (!rows.length) {
+    msgEl.className = 'msg';
+    msgEl.textContent = errors[0] || 'Geen geldige regels gevonden.';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Importeren...';
+  try {
+    await upsertDaysBatch(rows);
+    msgEl.className = 'msg ok';
+    msgEl.textContent = `${rows.length} dag(en) geïmporteerd` + (errors.length ? ` (${errors.length} regel(s) overgeslagen)` : ' ✓');
+    toast(`${rows.length} dag(en) geïmporteerd ✓`);
+  } catch (err) {
+    msgEl.className = 'msg';
+    msgEl.textContent = 'Fout bij importeren: ' + (err.message || err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Importeer naar Supabase';
+  }
+});
+
+document.getElementById('clearCsvBtn').addEventListener('click', () => {
+  document.getElementById('csvInput').value = '';
+  document.getElementById('importMsg').textContent = '';
 });
 
 const titles = { overzicht: 'Overzicht', dagen: 'Dagen', kalender: 'Kalender', stats: 'Stats', meer: 'Meer' };
