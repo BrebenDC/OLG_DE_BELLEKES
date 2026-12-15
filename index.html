@@ -1,27 +1,926 @@
-create table if not exists public.trading_days (
-  id uuid primary key default gen_random_uuid(),
-  entry_date date not null unique,
-  account_1 numeric(12,2) not null default 0,
-  account_2 numeric(12,2) not null default 0,
-  note text,
-  created_at timestamptz not null default now()
-);
+<!doctype html>
+<html lang="nl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>BMW Fonds</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#08090c;--surface:#12141a;--surface2:#1b1e27;--line:rgba(255,255,255,.09);--ink:#f5f6f8;--mute:#9aa1ae;--accent:#4a8bff;--up:#1fc886;--down:#ff5c6a;--c1:#4a8bff;--c2:#a78bfa;--shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px rgba(0,0,0,.4);--grid:rgba(255,255,255,.07);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="light"]{--bg:#f3f4f7;--surface:#ffffff;--surface2:#eff1f5;--line:rgba(12,18,32,.09);--ink:#0b0d12;--mute:#667085;--accent:#1c69d4;--up:#0d9f62;--down:#df3948;--c1:#2f7dff;--c2:#8b5cf6;--shadow:0 1px 2px rgba(12,18,32,.05),0 10px 30px rgba(12,18,32,.06);--grid:rgba(12,18,32,.07);color-scheme:light}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]):not([data-theme="light"]){--bg:#f3f4f7;--surface:#ffffff;--surface2:#eff1f5;--line:rgba(12,18,32,.09);--ink:#0b0d12;--mute:#667085;--accent:#1c69d4;--up:#0d9f62;--down:#df3948;--c1:#2f7dff;--c2:#8b5cf6;--shadow:0 1px 2px rgba(12,18,32,.05),0 10px 30px rgba(12,18,32,.06);--grid:rgba(12,18,32,.07);color-scheme:light}}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+input,select,textarea{font:inherit;color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+svg{display:block}
+.app{display:grid;grid-template-columns:1fr;min-height:100vh}
+.side{display:none}
+.content{min-width:0;padding:14px 16px 104px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
+.top small{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.top h1{margin:2px 0 0;font-size:28px;line-height:1.12;font-weight:800;letter-spacing:-.02em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border-radius:12px;padding:10px 16px;font-size:14px;transition:transform .12s,background .15s,opacity .15s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--surface2);color:var(--ink)}
+.btn.sm{padding:8px 13px;font-size:13px}
+.btn.block{width:100%;padding:14px}
+.btn.danger{color:var(--down)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.page{display:none}.page.on{display:block;animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.stack{display:grid;gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow)}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.h2{margin:0 0 12px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.mute{color:var(--mute)}.up{color:var(--up)}.down{color:var(--down)}
+.big{font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.03em}
+.big .cents{font-size:.52em;font-weight:700;color:var(--mute);letter-spacing:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.seg{display:inline-flex;background:var(--surface2);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute);transition:background .15s,color .15s}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.22)}
+.seg button:hover:not(.on){color:var(--ink)}
 
-create table if not exists public.fund_settings (
-  id int primary key default 1,
-  goal_amount numeric(12,2) not null default 18500,
-  acc1_name text not null default 'Account 1',
-  acc2_name text not null default 'Account 2',
-  car_title text not null default 'BMW 320d',
-  car_image text
-);
+/* BMW HERO KAART */
+.bmw-hero{position:relative;border-radius:22px;overflow:hidden;min-height:225px;display:flex;flex-direction:column;justify-content:space-between;padding:18px;border:1px solid var(--line);box-shadow:var(--shadow);background:#14171f}
+.bmw-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:55% 58%;z-index:0}
+.bmw-hero:after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(8,10,15,.42) 0%,rgba(8,10,15,.22) 42%,rgba(8,10,15,.82) 100%)}
+.bmw-top{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bmw-badge{background:rgba(28,32,42,.72);color:#eef1f6;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:6px 12px;border-radius:999px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12)}
+.bmw-pct{background:rgba(8,10,15,.65);color:#fff;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.bmw-bottom{position:relative;z-index:2;margin-top:34px}
+.bmw-subtop{font-size:14px;font-weight:600;color:rgba(255,255,255,.88);margin-bottom:2px}
+.bmw-amount{font-size:44px;line-height:1.02;font-weight:800;letter-spacing:-.03em;color:#8ec5ff;text-shadow:0 2px 16px rgba(0,0,0,.45)}
+.bmw-goal-line{margin-top:6px;font-size:14px;font-weight:600;color:rgba(255,255,255,.9)}
+.bmw-bars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.bmw-bars i{display:block;height:4px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden;position:relative}
+.bmw-bars i b{display:block;height:100%;width:0;border-radius:999px;transition:width .7s ease}
+.bmw-bars i:nth-child(1) b{background:#66a3ff}
+.bmw-bars i:nth-child(2) b{background:#1c69d4}
+.bmw-bars i:nth-child(3) b{background:#ef4444}
 
-insert into public.fund_settings (id, goal_amount, acc1_name, acc2_name, car_title)
-values (1, 18500, 'Account 1', 'Account 2', 'BMW 320d')
-on conflict (id) do nothing;
+/* GRAFIEK KAART */
+.chart-card{padding:18px 18px 14px}
+.ch-top-actions{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
+.pill.up{background:color-mix(in srgb,var(--up) 15%,transparent)}.pill.down{background:color-mix(in srgb,var(--down) 15%,transparent)}.pill.flat{background:var(--surface2);color:var(--mute)}
+#chSub{margin-top:8px;font-size:14px;min-height:22px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chart{position:relative;height:230px;margin:10px -4px 8px;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.chart svg{width:100%;height:100%;overflow:visible}
+.chart-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mute);font-size:14px;gap:4px}
+.ranges{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+.chip{padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--mute);transition:background .15s,color .15s}
+.chip:hover{color:var(--ink)}.chip.on{background:var(--surface2);color:var(--ink)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 
-alter table public.trading_days enable row level security;
-alter table public.fund_settings enable row level security;
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi .v{font-size:21px;font-weight:800;letter-spacing:-.02em;margin-top:4px;white-space:nowrap}
+.kpi .s{font-size:12px;color:var(--mute);margin-top:2px}
+.acc{display:grid;gap:12px}
+.acc .a{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.acc .dot{width:10px;height:10px;border-radius:50%}
+.acc .track{height:6px;background:var(--surface2);border-radius:4px;margin-top:6px;overflow:hidden}
+.acc .track i{display:block;height:100%;border-radius:4px}
+.list .item{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;text-align:left;padding:12px 8px;margin:0 -8px;border-radius:12px;align-items:center;transition:background .15s}
+.list .item:hover{background:var(--surface2)}
+.list .item+.item{border-top:1px solid var(--line)}
+.list .item .d{font-weight:600}.list .item .t{font-weight:800;text-align:right}
+.list .item .m{display:flex;flex-wrap:wrap;gap:0 12px;font-size:12px;color:var(--mute)}
+.empty{text-align:center;color:var(--mute);padding:28px 10px}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.nav b{font-size:18px;font-weight:800}
+.nav button{width:38px;height:38px;border-radius:50%;background:var(--surface2);font-size:18px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal .w{text-align:center;font-size:11px;font-weight:700;color:var(--mute);padding-bottom:2px}
+.c{aspect-ratio:1/1;min-height:42px;border-radius:12px;background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:14px;gap:1px;border:2px solid transparent}
+.c small{font-size:10px;font-weight:700}
+.c.now{border-color:var(--accent)}.c.sel{border-color:var(--ink)}
+.c.pos{color:var(--up)}.c.neg{color:var(--down)}
+.cal-wrap{display:grid;gap:14px}
+.fields{display:grid;gap:12px}
+label.f{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
+.inp{width:100%;background:var(--surface2);border:1px solid transparent;border-radius:12px;padding:12px 14px;font-size:15px}
+.inp:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kv{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0}
+.kv span:first-child{color:var(--mute)}
+.msg{min-height:20px;font-size:13px;color:var(--down)}
+.stat-strip{background:var(--surface2);border-radius:12px;padding:9px 12px;min-height:40px;font-size:13px;margin-bottom:8px}
+.bars{position:relative;height:180px;margin:0 -4px}
+.bars svg{width:100%;height:100%;overflow:visible}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:right;font-size:12px;font-weight:600;color:var(--mute);padding:6px 0}
+table.t th:first-child,table.t td:first-child{text-align:left}
+table.t td{padding:9px 0;text-align:right;border-top:1px solid var(--line);font-weight:600}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px}
+.status-dot.ok{background:var(--up)}.status-dot.err{background:var(--down)}
 
-create policy "Allow all anon days" on public.trading_days for all to anon using (true) with check (true);
-create policy "Allow all anon settings" on public.fund_settings for all to anon using (true) with check (true);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabbar div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabbar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;font-size:11px;font-weight:600;color:var(--mute);border-radius:12px}
+.tabbar button.on{color:var(--accent)}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+
+.sheet{position:fixed;inset:0;z-index:60;display:none}.sheet.on{display:block}
+.scrim{position:absolute;inset:0;background:rgba(5,8,14,.6);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.panel{position:absolute;left:50%;bottom:0;width:min(100%,520px);max-height:92vh;overflow-y:auto;background:var(--surface);border-radius:26px 26px 0 0;padding:12px 20px calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.acc-in{background:var(--surface2);border-radius:16px;padding:12px}
+.acc-in .top2{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.amt{display:flex;align-items:center;gap:6px;background:var(--surface);border-radius:12px;padding:2px 14px;border:1px solid var(--line)}
+.amt span{font-size:20px;font-weight:700;color:var(--mute)}
+.amt input{flex:1;min-width:0;background:none;border:0;padding:10px 0;font-size:24px;font-weight:800}
+.amt input:focus{outline:none}
+.toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:90;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;box-shadow:0 12px 32px rgba(0,0,0,.35);display:none}
+.toast.on{display:block}
+
+@media (min-width:640px){
+  .content{padding:20px 24px 104px}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .cal-wrap{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start}
+}
+@media (min-width:1024px){
+  .app{grid-template-columns:240px 1fr}
+  .side{display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;padding:22px 14px;border-right:1px solid var(--line);background:var(--surface)}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:4px 10px 18px}
+  .logo i{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--c1),#0653b6);display:grid;place-items:center;color:#fff;font-style:normal;font-size:12px}
+  .side nav{display:grid;gap:2px}
+  .side nav button{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;font-weight:600;color:var(--mute);text-align:left}
+  .side nav button:hover,.side nav button.on{background:var(--surface2);color:var(--ink)}
+  .side nav button.on .ico{color:var(--accent)}
+  .side .sg{margin-top:auto;background:var(--surface2);border-radius:16px;padding:14px}
+  .tabbar{display:none}
+  .content{padding:26px 34px 48px;max-width:980px;width:100%}
+  .bmw-hero{min-height:260px}
+  .bmw-amount{font-size:52px}
+  .chart{height:280px}
+  .panel{top:50%;bottom:auto;border-radius:24px;transform:translate(-50%,-50%);width:500px}
+  .grab{display:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9"/><path d="M3 21h18"/></symbol>
+  <symbol id="i-days" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <div class="logo"><i>320</i>BMW Fonds</div>
+    <nav id="sideNav">
+      <button class="on" data-t="overzicht"><svg class="ico"><use href="#i-overview"/></svg>Overzicht</button>
+      <button data-t="dagen"><svg class="ico"><use href="#i-days"/></svg>Dagen</button>
+      <button data-t="kalender"><svg class="ico"><use href="#i-cal"/></svg>Kalender</button>
+      <button data-t="stats"><svg class="ico"><use href="#i-stats"/></svg>Stats</button>
+      <button data-t="meer"><svg class="ico"><use href="#i-set"/></svg>Meer</button>
+    </nav>
+    <div class="sg">
+      <div class="lbl">Status</div>
+      <div class="mute" style="font-size:13px;margin-top:6px"><span class="status-dot" id="sbDot"></span><span id="sbTxt">Verbinden...</span></div>
+    </div>
+  </aside>
+
+  <div class="content">
+    <header class="top">
+      <div><small id="pageKicker">BMW 320D</small><h1 id="pageTitle">Overzicht</h1></div>
+      <button class="btn primary" id="btnNewDayTop"><span aria-hidden="true">＋</span> Dag invoeren</button>
+    </header>
+
+    <main>
+      <section class="page on" id="p-overzicht">
+        <div class="stack">
+          <article class="bmw-hero" id="bmwHero">
+            <img id="carImg" alt="BMW 320D" src="https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=1000&q=85">
+            <div class="bmw-top">
+              <span class="bmw-badge" id="carBadge">BMW 320D</span>
+              <span class="bmw-pct" id="goalPctBadge">0%</span>
+            </div>
+            <div class="bmw-bottom">
+              <div class="bmw-subtop" id="bmwSubLabel">Nog te gaan</div>
+              <div class="bmw-amount" id="bmwHeroAmount">€ 6.000</div>
+              <div class="bmw-goal-line" id="bmwGoalLine">voor je BMW 320D · doel € 6.000</div>
+              <div class="bmw-bars">
+                <i><b id="segBar1"></b></i>
+                <i><b id="segBar2"></b></i>
+                <i><b id="segBar3"></b></i>
+              </div>
+            </div>
+          </article>
+
+          <article class="card chart-card">
+            <div class="lbl" id="chLabel">TOTAAL GESPAARD</div>
+            <div class="big" id="chValue" aria-live="polite">€ 0<span class="cents">,00</span></div>
+
+            <div class="ch-top-actions">
+              <button class="btn primary sm" id="btnNewDayChart"><span aria-hidden="true">＋</span> Dag invoeren</button>
+              <div class="seg" id="chMode" role="group" aria-label="Weergave">
+                <button class="on" data-m="cum">Totaal</button>
+                <button data-m="a1">Account 1</button>
+                <button data-m="a2">Account 2</button>
+                <button data-m="both">Beide</button>
+              </div>
+            </div>
+
+            <div id="chSub"></div>
+
+            <div class="chart" id="chart" tabindex="0" role="img" aria-label="Verloop van je gespaarde bedrag">
+              <div class="chart-empty" id="chartEmpty">
+                <span>Nog geen dagen.</span>
+                <span>Tik op <strong>Dag invoeren</strong> om te starten.</span>
+              </div>
+            </div>
+
+            <div class="ranges">
+              <div class="seg" id="chRange" role="group" aria-label="Periode">
+                <button data-r="7">1W</button>
+                <button class="on" data-r="30">1M</button>
+                <button data-r="90">3M</button>
+                <button data-r="all">Alles</button>
+              </div>
+              <button class="chip" id="chGoal" aria-pressed="false">Doel tonen</button>
+            </div>
+
+            <div class="legend" id="chLegend" style="display:none">
+              <span><i style="background:var(--c1)"></i><b id="legA1">Account 1</b></span>
+              <span><i style="background:var(--c2)"></i><b id="legA2">Account 2</b></span>
+            </div>
+          </article>
+
+          <div class="kpis">
+            <div class="kpi"><div class="lbl">Gemiddeld / dag</div><div class="v" id="kpiAvg">€ 0</div><div class="s" id="kpiDays">0 dagen</div></div>
+            <div class="kpi"><div class="lbl">Winrate</div><div class="v" id="kpiWin">0%</div><div class="s" id="kpiWL">0 winst · 0 verlies</div></div>
+            <div class="kpi"><div class="lbl">Beste dag</div><div class="v up" id="kpiBest">€ 0</div><div class="s" id="kpiBestD">—</div></div>
+            <div class="kpi"><div class="lbl">Deze maand</div><div class="v" id="kpiMonth">€ 0</div><div class="s" id="kpiWeek">7d: € 0</div></div>
+          </div>
+
+          <article class="card">
+            <h2 class="h2">Verdeling per account</h2>
+            <div class="acc" id="accSplit"></div>
+          </article>
+
+          <article class="card">
+            <div class="row" style="margin-bottom:8px"><h2 class="h2" style="margin:0">Laatste dagen</h2><button class="chip" data-t="dagen">Alles →</button></div>
+            <div class="list" id="recentList"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="page" id="p-dagen">
+        <div class="card">
+          <div class="row" style="margin-bottom:12px;flex-wrap:wrap">
+            <input class="inp" id="searchDays" placeholder="Zoek op datum of notitie..." style="max-width:280px">
+            <div class="seg" id="filterDays">
+              <button class="on" data-f="all">Alles</button>
+              <button data-f="pos">Winst</button>
+              <button data-f="neg">Verlies</button>
+            </div>
+          </div>
+          <div class="list" id="allDaysList"></div>
+        </div>
+      </section>
+
+      <section class="page" id="p-kalender">
+        <div class="cal-wrap">
+          <div class="card">
+            <div class="nav">
+              <button id="calPrev" aria-label="Vorige maand">‹</button>
+              <b id="calTitle">Maand</b>
+              <button id="calNext" aria-label="Volgende maand">›</button>
+            </div>
+            <div class="cal" id="calGrid"></div>
+          </div>
+          <div class="card">
+            <div class="lbl">Geselecteerde dag</div>
+            <h2 class="h2" id="calSelDate" style="margin-top:4px">—</h2>
+            <div id="calSelBody" class="mute">Tik op een dag in de kalender.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="p-stats">
+        <div class="stack">
+          <article class="card">
+            <h2 class="h2">Resultaat per maand</h2>
+            <div class="stat-strip" id="mStrip">Beweeg of tik op een balk voor details</div>
+            <div class="bars" id="mBars"></div>
+          </article>
+          <article class="card">
+            <h2 class="h2">Per weekdag</h2>
+            <table class="t" id="wdTable"></table>
+          </article>
+        </div>
+      </section>
+
+      <section class="page" id="p-meer">
+        <div class="stack">
+          <article class="card">
+            <h2 class="h2">Doel & Accounts</h2>
+            <div class="fields">
+              <label class="f">Auto / Titel<input class="inp" id="setCar" value="BMW 320D"></label>
+              <label class="f">Doelbedrag (€)<input class="inp" id="setGoal" type="number" step="50" value="6000"></label>
+              <div class="two">
+                <label class="f">Naam Account 1<input class="inp" id="setA1" value="Account 1"></label>
+                <label class="f">Naam Account 2<input class="inp" id="setA2" value="Account 2"></label>
+              </div>
+              <label class="f">Foto URL (optioneel)<input class="inp" id="setImg" placeholder="https://..."></label>
+              <button class="btn primary" id="saveSettings">Instellingen opslaan</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <h2 class="h2">Weergave & Supabase</h2>
+            <div class="fields">
+              <div class="row">
+                <span>Thema</span>
+                <div class="seg" id="themeSeg">
+                  <button class="on" data-th="dark">Donker</button>
+                  <button data-th="light">Licht</button>
+                  <button data-th="auto">Auto</button>
+                </div>
+              </div>
+              <div class="kv"><span>Database</span><b id="dbStatus">Controleren...</b></div>
+              <div class="two" style="margin-top:6px">
+                <button class="btn ghost" id="exportJson">Exporteer JSON</button>
+                <button class="btn ghost" id="refreshBtn">Ververs data</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<nav class="tabbar" id="tabBar">
+  <div>
+    <button class="on" data-t="overzicht"><svg class="ico"><use href="#i-overview"/></svg>Overzicht</button>
+    <button data-t="dagen"><svg class="ico"><use href="#i-days"/></svg>Dagen</button>
+    <button data-t="kalender"><svg class="ico"><use href="#i-cal"/></svg>Kalender</button>
+    <button data-t="stats"><svg class="ico"><use href="#i-stats"/></svg>Stats</button>
+    <button data-t="meer"><svg class="ico"><use href="#i-set"/></svg>Meer</button>
+  </div>
+</nav>
+
+<div class="sheet" id="entrySheet" aria-hidden="true">
+  <div class="scrim" id="closeScrim"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab"></div>
+    <div class="row" style="margin-bottom:14px">
+      <h2 class="h2" id="sheetTitle" style="margin:0">Dag invoeren</h2>
+      <button class="btn ghost sm" id="closeSheet">Sluiten</button>
+    </div>
+    <form class="fields" id="entryForm">
+      <label class="f">Datum<input class="inp" type="date" id="inDate" required></label>
+      <div class="acc-in">
+        <div class="top2"><b id="lblInA1">Account 1</b><span class="lbl">Resultaat (€)</span></div>
+        <div class="amt"><span>€</span><input type="number" step="0.01" id="inA1" placeholder="0.00" required></div>
+      </div>
+      <div class="acc-in">
+        <div class="top2"><b id="lblInA2">Account 2</b><span class="lbl">Resultaat (€)</span></div>
+        <div class="amt"><span>€</span><input type="number" step="0.01" id="inA2" placeholder="0.00" required></div>
+      </div>
+      <div class="row" style="padding:4px 2px">
+        <span class="mute">Dagtotaal:</span>
+        <b id="inPreview" style="font-size:18px">€ 0,00</b>
+      </div>
+      <label class="f">Notitie (optioneel)<input class="inp" id="inNote" placeholder="Bijv. goede sessie"></label>
+      <div class="msg" id="formMsg"></div>
+      <button type="submit" class="btn primary block" id="saveDayBtn">Opslaan in Supabase</button>
+      <button type="button" class="btn ghost danger block" id="delDayBtn" style="display:none">Dag verwijderen</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://asywctkpptzrenkcixck.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_9pQE2iXudAdJkn1dZAlXXw_VDLKxi5q';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let days = [];
+let settings = {
+  goal_amount: 6000,
+  acc1_name: 'Account 1',
+  acc2_name: 'Account 2',
+  car_title: 'BMW 320D',
+  car_image: 'https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=1000&q=85'
+};
+let chartMode = 'cum';
+let chartRange = '30';
+let showGoalLine = false;
+let hoverIdx = null;
+let calCursor = new Date();
+let selectedCalDate = null;
+let dayFilter = 'all';
+
+const fmtEUR = (n, decimals = 2) => {
+  const v = Number(n) || 0;
+  return new Intl.NumberFormat('nl-BE', {
+    style: 'currency', currency: 'EUR',
+    minimumFractionDigits: decimals, maximumFractionDigits: decimals
+  }).format(v);
+};
+const fmtWholeEUR = (n) => '€ ' + Math.round(Number(n) || 0).toLocaleString('nl-BE');
+const fmtSigned = (n) => (n > 0 ? '+' : '') + fmtEUR(n);
+const fmtDate = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+};
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const toast = (txt) => {
+  const el = document.getElementById('toast');
+  el.textContent = txt;
+  el.classList.add('on');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('on'), 2500);
+};
+
+function setConnStatus(ok, text) {
+  const dot = document.getElementById('sbDot');
+  const txt = document.getElementById('sbTxt');
+  const db = document.getElementById('dbStatus');
+  if (dot) dot.className = 'status-dot ' + (ok ? 'ok' : 'err');
+  if (txt) txt.textContent = text;
+  if (db) db.textContent = text;
+}
+
+async function loadAllData() {
+  try {
+    const [resDays, resSet] = await Promise.all([
+      sb.from('trading_days').select('*').order('entry_date', { ascending: true }),
+      sb.from('fund_settings').select('*').eq('id', 1).maybeSingle()
+    ]);
+    if (resDays.error) throw resDays.error;
+
+    days = (resDays.data || []).map(r => ({
+      ...r,
+      account_1: Number(r.account_1) || 0,
+      account_2: Number(r.account_2) || 0,
+      total: (Number(r.account_1) || 0) + (Number(r.account_2) || 0)
+    }));
+
+    if (resSet.data) {
+      settings = {
+        ...settings,
+        ...resSet.data,
+        goal_amount: Number(resSet.data.goal_amount) || 6000
+      };
+    }
+
+    setConnStatus(true, `Supabase live (${days.length} dagen)`);
+    applySettingsUI();
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    setConnStatus(false, 'Verbindingsfout');
+    toast('Supabase fout: controleer of de SQL-tabellen bestaan.');
+  }
+}
+
+async function upsertDay(payload) {
+  const { error } = await sb.from('trading_days').upsert(payload, { onConflict: 'entry_date' });
+  if (error) throw error;
+  await loadAllData();
+}
+
+async function deleteDay(dateIso) {
+  const { error } = await sb.from('trading_days').delete().eq('entry_date', dateIso);
+  if (error) throw error;
+  await loadAllData();
+}
+
+function applySettingsUI() {
+  document.getElementById('pageKicker').textContent = settings.car_title;
+  document.getElementById('carBadge').textContent = settings.car_title;
+  if (settings.car_image) document.getElementById('carImg').src = settings.car_image;
+
+  document.getElementById('legA1').textContent = settings.acc1_name;
+  document.getElementById('legA2').textContent = settings.acc2_name;
+  document.getElementById('lblInA1').textContent = settings.acc1_name;
+  document.getElementById('lblInA2').textContent = settings.acc2_name;
+
+  document.getElementById('setCar').value = settings.car_title;
+  document.getElementById('setGoal').value = settings.goal_amount;
+  document.getElementById('setA1').value = settings.acc1_name;
+  document.getElementById('setA2').value = settings.acc2_name;
+  document.getElementById('setImg').value = settings.car_image || '';
+}
+
+function renderAll() {
+  renderBmwHeroAndKPIs();
+  renderChart();
+  renderAccountSplit();
+  renderLists();
+  renderCalendar();
+  renderStats();
+}
+
+function renderBmwHeroAndKPIs() {
+  const totalSaved = days.reduce((s, d) => s + d.total, 0);
+  const goal = Math.max(1, settings.goal_amount);
+  const left = Math.max(0, goal - totalSaved);
+  const pct = Math.max(0, Math.min(100, (totalSaved / goal) * 100));
+
+  document.getElementById('goalPctBadge').textContent = pct.toFixed(0) + '%';
+  document.getElementById('bmwSubLabel').textContent = totalSaved >= goal ? 'Doel bereikt' : 'Nog te gaan';
+  document.getElementById('bmwHeroAmount').textContent = fmtWholeEUR(totalSaved >= goal ? totalSaved : left);
+  document.getElementById('bmwGoalLine').textContent = `voor je ${settings.car_title} · doel ${fmtWholeEUR(goal)} · gespaard ${fmtWholeEUR(totalSaved)}`;
+
+  document.getElementById('segBar1').style.width = Math.min(100, (pct / 33.33) * 100) + '%';
+  document.getElementById('segBar2').style.width = pct > 33.33 ? Math.min(100, ((pct - 33.33) / 33.33) * 100) + '%' : '0%';
+  document.getElementById('segBar3').style.width = pct > 66.66 ? Math.min(100, ((pct - 66.66) / 33.34) * 100) + '%' : '0%';
+
+  const count = days.length;
+  const avg = count ? totalSaved / count : 0;
+  const wins = days.filter(d => d.total > 0).length;
+  const losses = days.filter(d => d.total < 0).length;
+  const winrate = count ? Math.round((wins / count) * 100) : 0;
+
+  document.getElementById('kpiAvg').textContent = fmtEUR(avg, 0);
+  document.getElementById('kpiDays').textContent = `${count} ${count === 1 ? 'dag' : 'dagen'}`;
+  document.getElementById('kpiWin').textContent = `${winrate}%`;
+  document.getElementById('kpiWL').textContent = `${wins} winst · ${losses} verlies`;
+
+  if (count) {
+    const best = [...days].sort((a, b) => b.total - a.total)[0];
+    document.getElementById('kpiBest').textContent = fmtSigned(best.total);
+    document.getElementById('kpiBestD').textContent = fmtDate(best.entry_date);
+  } else {
+    document.getElementById('kpiBest').textContent = '€ 0';
+    document.getElementById('kpiBestD').textContent = '—';
+  }
+
+  const now = new Date();
+  const ym = now.toISOString().slice(0, 7);
+  const weekAgo = new Date(now);
+  weekAgo.setDate(now.getDate() - 7);
+  const weekIso = weekAgo.toISOString().slice(0, 10);
+
+  const monthSum = days.filter(d => d.entry_date.startsWith(ym)).reduce((s, d) => s + d.total, 0);
+  const weekSum = days.filter(d => d.entry_date >= weekIso).reduce((s, d) => s + d.total, 0);
+  document.getElementById('kpiMonth').textContent = fmtSigned(monthSum);
+  document.getElementById('kpiMonth').className = 'v ' + (monthSum >= 0 ? 'up' : 'down');
+  document.getElementById('kpiWeek').textContent = `7d: ${fmtSigned(weekSum)}`;
+}
+
+function getSeries() {
+  let cum = 0, c1 = 0, c2 = 0;
+  const full = days.map(d => {
+    cum += d.total;
+    c1 += d.account_1;
+    c2 += d.account_2;
+    return { ...d, cum, c1, c2 };
+  });
+  if (chartRange === 'all') return full;
+  return full.slice(-Number(chartRange));
+}
+
+function setHeroTotal(val, label, subHtml) {
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  const [whole, cents] = abs.toFixed(2).split('.');
+  document.getElementById('chLabel').textContent = label;
+  document.getElementById('chValue').innerHTML = `${sign}€ ${Number(whole).toLocaleString('nl-BE')}<span class="cents">,${cents}</span>`;
+  document.getElementById('chSub').innerHTML = subHtml;
+}
+
+function renderChart() {
+  const box = document.getElementById('chart');
+  const series = getSeries();
+  document.getElementById('chLegend').style.display = chartMode === 'both' ? 'flex' : 'none';
+
+  if (!series.length) {
+    setHeroTotal(0, 'TOTAAL GESPAARD', '');
+    box.innerHTML = `<div class="chart-empty"><span>Nog geen dagen.</span><span>Tik op <strong>Dag invoeren</strong> om te starten.</span></div>`;
+    return;
+  }
+
+  const idx = hoverIdx !== null && series[hoverIdx] ? hoverIdx : series.length - 1;
+  const pt = series[idx];
+
+  if (chartMode === 'cum') {
+    setHeroTotal(pt.cum, hoverIdx !== null ? fmtDate(pt.entry_date) : 'TOTAAL GESPAARD', `<span class="pill ${pt.total >= 0 ? 'up' : 'down'}">Dag: ${fmtSigned(pt.total)}</span>`);
+  } else if (chartMode === 'a1') {
+    setHeroTotal(pt.c1, `${settings.acc1_name} (${fmtDate(pt.entry_date)})`, `<span class="pill ${pt.account_1 >= 0 ? 'up' : 'down'}">Dag: ${fmtSigned(pt.account_1)}</span>`);
+  } else if (chartMode === 'a2') {
+    setHeroTotal(pt.c2, `${settings.acc2_name} (${fmtDate(pt.entry_date)})`, `<span class="pill ${pt.account_2 >= 0 ? 'up' : 'down'}">Dag: ${fmtSigned(pt.account_2)}</span>`);
+  } else {
+    setHeroTotal(pt.cum, hoverIdx !== null ? fmtDate(pt.entry_date) : 'BEIDE ACCOUNTS', `<span style="color:var(--c1);font-weight:700">${settings.acc1_name}: ${fmtEUR(pt.c1)}</span> · <span style="color:var(--c2);font-weight:700">${settings.acc2_name}: ${fmtEUR(pt.c2)}</span>`);
+  }
+
+  const W = 640, H = 220, padT = 16, padB = 16;
+  let vals = [];
+  if (chartMode === 'cum') vals = series.map(s => s.cum);
+  else if (chartMode === 'a1') vals = series.map(s => s.c1);
+  else if (chartMode === 'a2') vals = series.map(s => s.c2);
+  else vals = [...series.map(s => s.c1), ...series.map(s => s.c2)];
+
+  if (showGoalLine) vals.push(settings.goal_amount);
+  let minV = Math.min(...vals), maxV = Math.max(...vals);
+  if (minV === maxV) { minV -= 50; maxV += 50; }
+  const span = maxV - minV;
+  const xOf = (i) => series.length === 1 ? W / 2 : (i / (series.length - 1)) * W;
+  const yOf = (v) => padT + ((maxV - v) / span) * (H - padT - padB);
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+    </linearGradient></defs>`;
+
+  [0.25, 0.5, 0.75].forEach(g => {
+    const y = padT + g * (H - padT - padB);
+    svg += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--grid)"/>`;
+  });
+
+  if (showGoalLine) {
+    const gy = yOf(settings.goal_amount);
+    svg += `<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="var(--up)" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  }
+
+  if (chartMode === 'both') {
+    const p1 = series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s.c1).toFixed(1)}`).join(' ');
+    const p2 = series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s.c2).toFixed(1)}`).join(' ');
+    svg += `<polyline fill="none" stroke="var(--c1)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${p1}"/>`;
+    svg += `<polyline fill="none" stroke="var(--c2)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${p2}"/>`;
+  } else {
+    const key = chartMode === 'a1' ? 'c1' : chartMode === 'a2' ? 'c2' : 'cum';
+    const col = chartMode === 'a2' ? 'var(--c2)' : 'var(--accent)';
+    const pts = series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s[key]).toFixed(1)}`).join(' ');
+    svg += `<polygon points="0,${H} ${pts} ${W},${H}" fill="url(#gArea)"/>`;
+    svg += `<polyline fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>`;
+    svg += `<circle cx="${xOf(idx)}" cy="${yOf(pt[key])}" r="5" fill="${col}" stroke="var(--surface)" stroke-width="2.5"/>`;
+  }
+
+  svg += `<line x1="${xOf(idx)}" y1="0" x2="${xOf(idx)}" y2="${H}" stroke="var(--mute)" stroke-opacity=".35" stroke-dasharray="3 3"/></svg>`;
+  box.innerHTML = svg;
+}
+
+const chartEl = document.getElementById('chart');
+function scrub(clientX) {
+  const series = getSeries();
+  if (!series.length) return;
+  const r = chartEl.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+  hoverIdx = Math.round(ratio * (series.length - 1));
+  renderChart();
+}
+chartEl.addEventListener('pointermove', e => scrub(e.clientX));
+chartEl.addEventListener('pointerdown', e => scrub(e.clientX));
+chartEl.addEventListener('pointerleave', () => { hoverIdx = null; renderChart(); });
+
+function renderAccountSplit() {
+  const s1 = days.reduce((s, d) => s + d.account_1, 0);
+  const s2 = days.reduce((s, d) => s + d.account_2, 0);
+  const tot = Math.max(1, Math.abs(s1) + Math.abs(s2));
+  const p1 = Math.max(0, Math.round((Math.max(0, s1) / tot) * 100));
+  const p2 = Math.max(0, Math.round((Math.max(0, s2) / tot) * 100));
+  document.getElementById('accSplit').innerHTML = `
+    <div class="a"><span class="dot" style="background:var(--c1)"></span><div><div class="row"><b>${settings.acc1_name}</b><span class="mute">${p1}%</span></div><div class="track"><i style="width:${p1}%;background:var(--c1)"></i></div></div><b class="${s1 >= 0 ? 'up' : 'down'}">${fmtSigned(s1)}</b></div>
+    <div class="a"><span class="dot" style="background:var(--c2)"></span><div><div class="row"><b>${settings.acc2_name}</b><span class="mute">${p2}%</span></div><div class="track"><i style="width:${p2}%;background:var(--c2)"></i></div></div><b class="${s2 >= 0 ? 'up' : 'down'}">${fmtSigned(s2)}</b></div>
+  `;
+}
+
+function dayRowHtml(d) {
+  return `<button class="item" data-edit="${d.entry_date}">
+    <div><div class="d">${fmtDate(d.entry_date)}</div><div class="m"><span>${settings.acc1_name}: ${fmtSigned(d.account_1)}</span><span>${settings.acc2_name}: ${fmtSigned(d.account_2)}</span>${d.note ? `<span>· ${d.note}</span>` : ''}</div></div>
+    <div class="t ${d.total > 0 ? 'up' : d.total < 0 ? 'down' : ''}">${fmtSigned(d.total)}</div>
+  </button>`;
+}
+
+function renderLists() {
+  const rev = [...days].reverse();
+  document.getElementById('recentList').innerHTML = rev.length ? rev.slice(0, 5).map(dayRowHtml).join('') : '<div class="empty">Nog geen dagen.</div>';
+  const q = (document.getElementById('searchDays').value || '').toLowerCase();
+  const filtered = rev.filter(d => {
+    if (dayFilter === 'pos' && d.total <= 0) return false;
+    if (dayFilter === 'neg' && d.total >= 0) return false;
+    if (q && !d.entry_date.includes(q) && !(d.note || '').toLowerCase().includes(q) && !fmtDate(d.entry_date).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById('allDaysList').innerHTML = filtered.length ? filtered.map(dayRowHtml).join('') : '<div class="empty">Geen resultaten.</div>';
+}
+
+function renderCalendar() {
+  const y = calCursor.getFullYear(), m = calCursor.getMonth();
+  document.getElementById('calTitle').textContent = new Date(y, m, 1).toLocaleDateString('nl-BE', { month: 'long', year: 'numeric' });
+  const byDate = Object.fromEntries(days.map(d => [d.entry_date, d]));
+  const firstDay = (new Date(y, m, 1).getDay() + 6) % 7;
+  const countDays = new Date(y, m + 1, 0).getDate();
+  const today = todayISO();
+
+  let html = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'].map(w => `<div class="w">${w}</div>`).join('');
+  for (let i = 0; i < firstDay; i++) html += `<div></div>`;
+  for (let d = 1; d <= countDays; d++) {
+    const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const entry = byDate[iso];
+    const cls = ['c', iso === today ? 'now' : '', iso === selectedCalDate ? 'sel' : '', entry ? (entry.total >= 0 ? 'pos' : 'neg') : ''].filter(Boolean).join(' ');
+    html += `<button class="${cls}" data-cal="${iso}">${d}<small>${entry ? (entry.total >= 0 ? '+' : '') + Math.round(entry.total) : ''}</small></button>`;
+  }
+  document.getElementById('calGrid').innerHTML = html;
+  if (selectedCalDate) showCalDetail(selectedCalDate);
+}
+
+function showCalDetail(iso) {
+  selectedCalDate = iso;
+  document.getElementById('calSelDate').textContent = fmtDate(iso);
+  const d = days.find(x => x.entry_date === iso);
+  const body = document.getElementById('calSelBody');
+  if (!d) {
+    body.innerHTML = `<p>Geen invoer op deze dag.</p><button class="btn primary sm" data-open-date="${iso}">＋ Dag invoeren</button>`;
+  } else {
+    body.innerHTML = `<div class="kv"><span>${settings.acc1_name}</span><b>${fmtSigned(d.account_1)}</b></div><div class="kv"><span>${settings.acc2_name}</span><b>${fmtSigned(d.account_2)}</b></div><div class="kv"><span>Totaal</span><b class="${d.total >= 0 ? 'up' : 'down'}">${fmtSigned(d.total)}</b></div>${d.note ? `<p class="mute">"${d.note}"</p>` : ''}<button class="btn ghost sm" style="margin-top:8px" data-edit="${iso}">Bewerken</button>`;
+  }
+}
+
+function renderStats() {
+  const map = {};
+  days.forEach(d => { const k = d.entry_date.slice(0, 7); map[k] = (map[k] || 0) + d.total; });
+  const keys = Object.keys(map).sort().slice(-8);
+  const bars = document.getElementById('mBars');
+  if (!keys.length) {
+    bars.innerHTML = '<div class="empty">Nog geen maanddata</div>';
+  } else {
+    const maxAbs = Math.max(100, ...keys.map(k => Math.abs(map[k])));
+    const W = 400, H = 170, mid = H / 2, bw = Math.min(34, (W / keys.length) * 0.6);
+    let svg = `<svg viewBox="0 0 ${W} ${H}"><line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--grid)"/>`;
+    keys.forEach((k, i) => {
+      const v = map[k], x = (i + 0.5) * (W / keys.length) - bw / 2, h = Math.max(4, (Math.abs(v) / maxAbs) * (mid - 14)), y = v >= 0 ? mid - h : mid;
+      svg += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${v >= 0 ? 'var(--up)' : 'var(--down)'}" data-m="${k}" data-v="${v}"/>`;
+    });
+    svg += `</svg>`;
+    bars.innerHTML = svg;
+    bars.querySelectorAll('rect').forEach(r => r.addEventListener('pointerenter', () => {
+      document.getElementById('mStrip').innerHTML = `<b>${r.dataset.m}</b>: ${fmtSigned(Number(r.dataset.v))}`;
+    }));
+  }
+
+  const names = ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'];
+  const rows = [1, 2, 3, 4, 5].map(idx => {
+    const sub = days.filter(d => new Date(d.entry_date + 'T12:00:00').getDay() === idx);
+    const sum = sub.reduce((s, d) => s + d.total, 0);
+    return `<tr><td>${names[idx]}</td><td>${sub.length}</td><td>${fmtSigned(sub.length ? sum / sub.length : 0)}</td><td class="${sum >= 0 ? 'up' : 'down'}">${fmtSigned(sum)}</td></tr>`;
+  }).join('');
+  document.getElementById('wdTable').innerHTML = `<thead><tr><th>Dag</th><th>Dagen</th><th>Gem.</th><th>Totaal</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+const sheet = document.getElementById('entrySheet');
+function openSheet(iso = todayISO()) {
+  const ex = days.find(d => d.entry_date === iso);
+  document.getElementById('inDate').value = iso;
+  document.getElementById('inA1').value = ex ? ex.account_1 : '';
+  document.getElementById('inA2').value = ex ? ex.account_2 : '';
+  document.getElementById('inNote').value = ex ? (ex.note || '') : '';
+  document.getElementById('sheetTitle').textContent = ex ? 'Dag bewerken' : 'Dag invoeren';
+  document.getElementById('delDayBtn').style.display = ex ? 'block' : 'none';
+  document.getElementById('formMsg').textContent = '';
+  updatePreview();
+  sheet.classList.add('on');
+  sheet.setAttribute('aria-hidden', 'false');
+}
+function closeSheet() {
+  sheet.classList.remove('on');
+  sheet.setAttribute('aria-hidden', 'true');
+}
+function updatePreview() {
+  const tot = (parseFloat(document.getElementById('inA1').value) || 0) + (parseFloat(document.getElementById('inA2').value) || 0);
+  const el = document.getElementById('inPreview');
+  el.textContent = fmtSigned(tot);
+  el.className = tot > 0 ? 'up' : tot < 0 ? 'down' : '';
+}
+
+['inA1', 'inA2'].forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
+document.getElementById('btnNewDayTop').addEventListener('click', () => openSheet(todayISO()));
+document.getElementById('btnNewDayChart').addEventListener('click', () => openSheet(todayISO()));
+document.getElementById('closeSheet').addEventListener('click', closeSheet);
+document.getElementById('closeScrim').addEventListener('click', closeSheet);
+
+document.getElementById('entryForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('saveDayBtn');
+  btn.disabled = true;
+  try {
+    await upsertDay({
+      entry_date: document.getElementById('inDate').value,
+      account_1: parseFloat(document.getElementById('inA1').value) || 0,
+      account_2: parseFloat(document.getElementById('inA2').value) || 0,
+      note: document.getElementById('inNote').value.trim() || null
+    });
+    closeSheet();
+    toast('Opgeslagen ✓');
+  } catch (err) {
+    document.getElementById('formMsg').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('delDayBtn').addEventListener('click', async () => {
+  const iso = document.getElementById('inDate').value;
+  if (!confirm(`Dag ${iso} verwijderen?`)) return;
+  await deleteDay(iso);
+  closeSheet();
+  toast('Verwijderd');
+});
+
+const titles = { overzicht: 'Overzicht', dagen: 'Dagen', kalender: 'Kalender', stats: 'Stats', meer: 'Meer' };
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t]');
+  if (t) {
+    const tab = t.dataset.t;
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + tab));
+    document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+    document.getElementById('pageTitle').textContent = titles[tab] || 'Overzicht';
+  }
+  const ed = e.target.closest('[data-edit]');
+  if (ed) openSheet(ed.dataset.edit);
+  const od = e.target.closest('[data-open-date]');
+  if (od) openSheet(od.dataset.openDate);
+  const cb = e.target.closest('[data-cal]');
+  if (cb) { showCalDetail(cb.dataset.cal); renderCalendar(); }
+});
+
+document.getElementById('chMode').addEventListener('click', e => {
+  const b = e.target.closest('button[data-m]');
+  if (!b) return;
+  chartMode = b.dataset.m;
+  document.querySelectorAll('#chMode button').forEach(x => x.classList.toggle('on', x === b));
+  renderChart();
+});
+document.getElementById('chRange').addEventListener('click', e => {
+  const b = e.target.closest('button[data-r]');
+  if (!b) return;
+  chartRange = b.dataset.r;
+  document.querySelectorAll('#chRange button').forEach(x => x.classList.toggle('on', x === b));
+  renderChart();
+});
+document.getElementById('chGoal').addEventListener('click', e => {
+  showGoalLine = !showGoalLine;
+  e.target.classList.toggle('on', showGoalLine);
+  e.target.setAttribute('aria-pressed', String(showGoalLine));
+  renderChart();
+});
+
+document.getElementById('searchDays').addEventListener('input', renderLists);
+document.getElementById('filterDays').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  dayFilter = b.dataset.f;
+  document.querySelectorAll('#filterDays button').forEach(x => x.classList.toggle('on', x === b));
+  renderLists();
+});
+
+document.getElementById('calPrev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderCalendar(); });
+document.getElementById('calNext').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderCalendar(); });
+
+document.getElementById('saveSettings').addEventListener('click', async () => {
+  const payload = {
+    id: 1,
+    car_title: document.getElementById('setCar').value.trim() || 'BMW 320D',
+    goal_amount: parseFloat(document.getElementById('setGoal').value) || 6000,
+    acc1_name: document.getElementById('setA1').value.trim() || 'Account 1',
+    acc2_name: document.getElementById('setA2').value.trim() || 'Account 2',
+    car_image: document.getElementById('setImg').value.trim() || settings.car_image
+  };
+  const { error } = await sb.from('fund_settings').upsert(payload);
+  if (error) return toast('Fout: ' + error.message);
+  await loadAllData();
+  toast('Instellingen opgeslagen ✓');
+});
+
+document.getElementById('themeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-th]');
+  if (!b) return;
+  document.querySelectorAll('#themeSeg button').forEach(x => x.classList.toggle('on', x === b));
+  document.documentElement.setAttribute('data-theme', b.dataset.th);
+});
+
+document.getElementById('exportJson').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ settings, days }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `bmw-fonds-${todayISO()}.json`;
+  a.click();
+});
+
+document.getElementById('refreshBtn').addEventListener('click', () => loadAllData().then(() => toast('Ververst')));
+
+loadAllData();
+</script>
+</body>
+</html>
